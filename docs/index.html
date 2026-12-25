@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT from scratch</title>
+<meta name="claude:search" content="A small GPT language model built entirely from scratch and running live in the browser, presented as a dark editorial project page. Type the first line of a story and watch it write the rest while a 3D stack of glowing plates shows each layer's real activations, with next-token probabilities, attention on hover, training curves, an optimizer comparison and the key source code. Also an LLM playground, model card and neural network visualizer.">
+<meta name="description" content="A 6.95M-parameter GPT written from scratch (byte-level BPE, transformer, Muon optimizer, JavaScript inference engine) that writes stories live in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231b1b19'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffb000'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Host+Grotesk:wght@300..800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1b1b19;--ink:#edece6;--dim:#8b8a84;--faint:#5c5b55;--rule:rgba(237,236,230,.13);--amber:#ffb000;--mono:"DM Mono",ui-monospace,Menlo,monospace;--sans:"Host Grotesk","Helvetica Neue",Arial,sans-serif;--pad:max(20px,2.5vw)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;color:var(--ink);font:16px/1.5 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased;background:radial-gradient(ellipse 70% 55% at 50% 18%,#262621 0%,rgba(27,27,25,0) 70%) no-repeat,var(--bg)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background-image:var(--grain);opacity:.06;z-index:9}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+::selection{background:var(--amber);color:#1b1b19}
+.m{font:400 13px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.01em;color:var(--dim)}
+.m b,.ink{font-weight:400;color:var(--ink)}
+.amb{color:var(--amber)}
+.arrow{display:inline-block;transition:transform .25s}
+a:hover .arrow,button:hover .arrow{transform:translateX(4px)}
+section,header,footer{padding-inline:var(--pad)}
+
+header{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;padding-top:26px}
+header nav{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:14px}
+header nav a{color:var(--ink);transition:color .2s}
+header nav a:hover{color:var(--amber)}
+.r{text-align:right}
+
+.intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding-top:clamp(56px,9vw,132px);align-items:end}
+.intro p{font:400 clamp(20px,1.8vw,27px)/1.22 var(--sans);letter-spacing:-.012em;margin:0;max-width:27ch}
+.word{margin:clamp(18px,2.4vw,36px) 0 0;font:500 17vw/.86 var(--sans);letter-spacing:-.062em;white-space:nowrap;padding-inline:var(--pad);padding-bottom:.2em}
+.word span span{display:inline-block;animation:rise 1s cubic-bezier(.16,.84,.2,1) both;animation-delay:var(--d);transition:font-weight .45s cubic-bezier(.2,.7,.2,1)}
+.status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:clamp(18px,2vw,30px)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--faint);margin-right:12px;vertical-align:1px;transition:background .3s}
+.dot.on{background:var(--amber);box-shadow:0 0 14px var(--amber);animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@keyframes rise{from{opacity:0;transform:translateY(38%)}}
+.fade{animation:fade .9s ease both;animation-delay:var(--d,0ms)}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}}
+
+.label{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;border-top:1px solid var(--rule);padding-top:16px;margin-top:clamp(64px,9vw,140px)}
+.label p{margin:0;font:400 clamp(18px,1.45vw,22px)/1.3 var(--sans);max-width:36ch;letter-spacing:-.01em}
+
+.play{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,4.5vw,80px);margin-top:clamp(28px,3vw,44px);align-items:start}
+form{display:flex;align-items:center;gap:14px;border-bottom:1px solid var(--rule);padding-bottom:12px;transition:border-color .25s}
+form:focus-within{border-color:var(--amber)}
+form .caret{font:400 22px var(--mono);color:var(--amber)}
+#prompt{flex:1;background:none;border:0;outline:0;color:var(--ink);font:400 clamp(18px,1.6vw,23px)/1.3 var(--sans);letter-spacing:-.01em;padding:8px 0}
+#prompt::placeholder{color:var(--faint)}
+.go{white-space:nowrap;min-height:44px}
+.go:disabled{color:var(--faint);cursor:default}
+.presets{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px}
+.presets button{min-height:32px;color:var(--dim);transition:color .2s}
+.presets button:hover{color:var(--amber)}
+#out{margin-top:clamp(22px,2.6vw,36px);font:400 clamp(19px,1.62vw,24px)/1.5 var(--sans);letter-spacing:-.008em;white-space:pre-wrap;overflow-wrap:anywhere;min-height:12em}
+#out span{border-radius:3px;transition:background-color .15s}
+#out .p{color:var(--dim)}
+#out.tok span:nth-child(odd){background:rgba(237,236,230,.07)}
+#out.tok span:nth-child(even){background:rgba(255,176,0,.09)}
+#out .cur{display:inline-block;width:.55em;height:1.05em;vertical-align:-.16em;background:var(--amber);margin-left:2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.hint{margin-top:18px}
+
+.side{position:sticky;top:20px}
+@property --gap{syntax:"<length>";inherits:true;initial-value:28px}
+.stage{position:relative;height:clamp(340px,34vw,500px);perspective:1400px;display:grid;place-items:center;touch-action:pan-y}
+.stack{--gap:clamp(20px,2.1vw,31px);position:relative;width:clamp(130px,11vw,170px);aspect-ratio:1;transform-style:preserve-3d;transform:rotateX(60deg) rotateZ(-40deg) translateZ(calc(var(--gap) * -4));animation:sway 16s ease-in-out infinite alternate;transition:transform .6s cubic-bezier(.2,.7,.2,1),--gap .7s cubic-bezier(.2,.7,.2,1)}
+.stage:hover .stack{--gap:clamp(27px,2.9vw,43px)}
+@keyframes sway{to{transform:rotateX(55deg) rotateZ(-26deg) translateZ(calc(var(--gap) * -4))}}
+.plate{position:absolute;inset:0;transform:translateZ(calc(var(--i) * var(--gap)));border:1px solid rgba(237,236,230,.2);background:rgba(22,22,20,.42)}
+.plate canvas{display:block;width:100%;height:100%}
+.plate span{position:absolute;left:calc(100% + 12px);bottom:-2px;font:400 12px var(--mono);color:var(--dim);white-space:nowrap}
+.cap{margin:0 0 14px;text-align:center}
+.now{display:flex;align-items:baseline;gap:14px;justify-content:space-between;border-top:1px solid var(--rule);padding-top:14px}
+#nowtok{font:400 clamp(28px,2.6vw,40px)/1.1 var(--sans);letter-spacing:-.03em;color:var(--amber);white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#bars{display:grid;gap:7px;margin-top:16px;min-height:150px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.6em;gap:12px;align-items:center;font:400 13px var(--mono)}
+.bar b{font-weight:400;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.bar i{display:block;height:2px;background:var(--amber);transition:width .12s}
+.bar:not(:first-child) i{background:var(--dim)}
+.bar span{text-align:right;color:var(--dim)}
+#stat{margin-top:18px}
+.meter{height:1px;background:var(--rule);margin-top:8px}
+.meter i{display:block;height:1px;width:0;background:var(--amber);transition:width .2s}
+
+.ctl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:20px 28px;margin-top:clamp(36px,4vw,56px);border-top:1px solid var(--rule);padding-top:18px}
+.ctl label{display:block}
+.ctl label b{float:right}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:none;margin:2px 0 0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:rgba(237,236,230,.35)}
+input[type=range]::-moz-range-track{height:1px;background:rgba(237,236,230,.35)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-6px;background:var(--ink);border-radius:0;transition:background .2s}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;background:var(--ink);border:0;border-radius:0}
+input[type=range]:hover::-webkit-slider-thumb{background:var(--amber)}
+.layers{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:8px}
+.layers button{min-height:28px;color:var(--faint)}
+.layers button[aria-pressed=true]{color:var(--amber)}
+.chk{display:flex!important;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.chk input{appearance:none;width:15px;height:15px;border:1px solid var(--dim);margin:0;display:grid;place-items:center}
+.chk input:checked{background:var(--amber);border-color:var(--amber)}
+
+.spec{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin-top:clamp(28px,3vw,44px)}
+.spec div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;border-top:1px solid var(--rule);padding:13px 0}
+.spec div:nth-last-child(-n+2){border-bottom:1px solid var(--rule)}
+
+.big{font:400 clamp(96px,15vw,240px)/.82 var(--sans);letter-spacing:-.065em;margin:clamp(28px,3vw,44px) 0 10px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:clamp(28px,3vw,44px)}
+.figs div{border-top:1px solid var(--rule);padding-top:14px}
+.figs b{display:block;font:400 clamp(32px,3.6vw,54px)/1 var(--sans);letter-spacing:-.04em;margin-bottom:8px}
+svg.chart{display:block;width:100%;height:clamp(240px,26vw,360px);margin-top:clamp(28px,3vw,44px);overflow:visible}
+svg.chart text{font:400 12px var(--mono);fill:var(--dim)}
+svg.chart .lab{font-size:13px}
+
+details{border-top:1px solid var(--rule)}
+details:last-of-type{border-bottom:1px solid var(--rule)}
+summary{list-style:none;display:grid;grid-template-columns:3.5em minmax(0,1.3fr) minmax(0,2fr) 9em 1.5em;gap:20px;align-items:baseline;padding:22px 0;cursor:pointer;transition:padding .3s}
+summary::-webkit-details-marker{display:none}
+summary:hover{padding-left:10px}
+summary h3{margin:0;font:400 clamp(21px,2vw,30px)/1.15 var(--sans);letter-spacing:-.025em}
+summary p{margin:0;color:var(--dim);font-size:16px;line-height:1.45}
+summary .plus{font:400 20px var(--mono);color:var(--amber);transition:transform .3s;text-align:right}
+details[open] .plus{transform:rotate(45deg)}
+pre{margin:0 0 26px;padding:20px 22px;background:#141413;border:1px solid var(--rule);overflow-x:auto;font:400 13px/1.65 var(--mono);color:#cfcec8;tab-size:4}
+
+footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:clamp(80px,10vw,160px);padding-block:22px 30px;border-top:1px solid var(--rule)}
+
+@media(max-width:1000px){.ctl{grid-template-columns:repeat(3,minmax(0,1fr))}summary{grid-template-columns:2.5em minmax(0,1fr) 1.5em}summary p,summary .lines{display:none}}
+@media(max-width:820px){
+  header{grid-template-columns:repeat(2,minmax(0,1fr))}header .hide{display:none}
+  .intro,.label,.spec,footer{grid-template-columns:minmax(0,1fr)}
+  .play{grid-template-columns:minmax(0,1fr)}.side{position:static}
+  .figs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ctl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  footer .r{text-align:left}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="m">
+  <div class="fade"><b>GPT from scratch</b><br>6.95M parameters · 8 layers</div>
+  <div class="fade" style="--d:80ms">A language model written from scratch.<br>Trained on 4 CPU cores. No GPU.
+    <nav><a href="#playground">Playground</a><a href="#inside">Inside</a><a href="#training">Training</a><a href="#code">Code</a></nav></div>
+  <div class="fade hide" style="--d:160ms"><b>Validation loss 1.515</b><br>71.2M tokens · 159 minutes</div>
+  <div class="fade r" style="--d:240ms"><a class="amb" href="#playground">Try it live <span class="arrow">→</span></a><br><a href="#code">Read the code <span class="arrow">↓</span></a></div>
+</header>
+
+<section class="intro">
+  <div class="m fade" style="--d:300ms">(01) Tokenizer + transformer + optimizer + inference</div>
+  <p class="fade" style="--d:380ms">Every line of this model was written from scratch. Give it the first line of a story and it writes the rest, right here in your browser :)</p>
+</section>
+<h1 class="word" id="word" aria-label="gpt.scratch">gpt.scratch</h1>
+<section class="status m"><div><i class="dot" id="dot"></i><span id="live">Loading the model into your browser…</span></div><div class="r"><a href="#playground">Watch it think <span class="arrow">↓</span></a></div></section>
+
+<section id="playground">
+  <div class="label"><div class="m">(02) Playground</div><p>No server, no API: the trained weights are downloaded once and every token is computed on your device.</p></div>
+  <div class="play">
+    <div>
+      <form id="f" autocomplete="off"><span class="caret">›</span><input id="prompt" aria-label="Story opening" value="Once upon a time, there was a little dragon who was afraid of the dark." placeholder="Once upon a time…"><button class="go m amb" id="go" disabled>Write <span class="arrow">→</span></button></form>
+      <div class="presets m" id="presets"></div>
+      <div id="out" aria-live="polite"><span class="p">Downloading the model…</span></div>
+      <p class="hint m">Hover over or tap a word to see what the model attended to while reading it.</p>
+    </div>
+    <aside class="side" aria-label="Model internals, live">
+      <div class="stage" id="stage"><div class="stack" id="stack"></div></div>
+      <p class="m cap">Live residual stream · hover to pull the layers apart</p>
+      <div class="now"><span class="m">Next token</span><b id="nowtok">—</b></div>
+      <div id="bars"></div>
+      <div class="m" id="stat">Fetching weights…</div>
+      <div class="meter"><i id="meter"></i></div>
+    </aside>
+  </div>
+  <div class="ctl m">
+    <label>Temperature <b id="tempv"></b><input type="range" id="temp" min="0" max="1.5" step="0.05" value="0.8"></label>
+    <label>Top-p <b id="toppv"></b><input type="range" id="topp" min="0.1" max="1" step="0.01" value="0.95"></label>
+    <label>Top-k <b id="topkv"></b><input type="range" id="topk" min="0" max="200" step="1" value="0"></label>
+    <label>Length <b id="lenv"></b><input type="range" id="len" min="16" max="250" step="1" value="200"></label>
+    <div>Attention from layer<div class="layers" id="layers"></div></div>
+    <div><label class="chk"><input type="checkbox" id="showtok"> Show tokens</label><button class="m" id="stop" disabled>Stop ■</button></div>
+  </div>
+</section>
+
+<section id="inside">
+  <div class="label"><div class="m">(03) Inside the model</div><p>Each plate in the stack is one layer's residual stream: the 256 numbers the model carries for the newest token, drawn as a 16 × 16 grid. Light cells are positive, amber negative; brighter means larger. They're computed live as the story is written.</p></div>
+  <div class="spec m" id="spec"></div>
+</section>
+
+<section id="training">
+  <div class="label"><div class="m">(04) Training</div><p id="trsub">Validation loss on stories the model never saw, measured every 250 steps. The learning rate holds steady, then decays to zero over the last 30% of the run.</p></div>
+  <div class="big" id="bigloss">1.515</div>
+  <div class="m">Final validation loss · cross-entropy, nats per token</div>
+  <div class="figs m" id="figs"></div>
+  <svg class="chart" id="loss" role="img" aria-label="Validation loss falling over 71 million training tokens"></svg>
+</section>
+
+<section id="optimizer">
+  <div class="label"><div class="m">(05) Muon vs AdamW</div><p id="absub">Same model, data, seed and 300 steps on TinyShakespeare; only the optimizer changes. AdamW gets two learning rates so it isn't a strawman.</p></div>
+  <svg class="chart" id="abl" role="img" aria-label="Validation loss for Muon and two AdamW learning rates"></svg>
+</section>
+
+<section id="code">
+  <div class="label"><div class="m">(06) The code</div><p>About 600 lines of Python and 190 of JavaScript. Open a row to read the part that matters.</p></div>
+  <div style="margin-top:clamp(28px,3vw,44px)">
+    <details><summary><span class="m">01</span><h3>Byte-level BPE</h3><p>Learns 4,095 merges from 20 MB of text in about 4 seconds, updating pair counts only where a merge lands.</p><span class="m lines">tokenizer.py</span><span class="plus">+</span></summary><pre data-src="tokenizer.py|def train(|return cls(merges)"><code>def train(cls, text, vocab_size, verbose=False):
+    words = Counter(w for part in text.split(EOT) for w in PAT.findall(part))
+    seqs = [list(w.encode()) for w in words]
+    counts = list(words.values())
+    # Incremental pair counts: each merge only touches the words that contain the pair.
+    pairs, where = Counter(), defaultdict(set)
+    for i, s in enumerate(seqs):
+        for p in zip(s, s[1:]):
+            pairs[p] += counts[i]
+            where[p].add(i)
+    merges = []
+    for new in range(256, vocab_size - 1):  # -1 reserves the EOT id
+        if not pairs:
+            break
+        best = max(pairs, key=pairs.get)
+        merges.append(best)
+        for i in where.pop(best):
+            s, c = seqs[i], counts[i]
+            for p in zip(s, s[1:]):
+                pairs[p] -= c
+                if pairs[p] &lt;= 0:
+                    del pairs[p]
+            s = seqs[i] = merge(s, best, new)
+            for p in zip(s, s[1:]):
+                pairs[p] += c
+                where[p].add(i)
+        if verbose and new % 500 == 0:
+            print(f"merge {new}: {bytes(cls(merges).vocab[new])!r}")
+    return cls(merges)</code></pre></details>
+    <details><summary><span class="m">02</span><h3>Attention</h3><p>RoPE positions, QK-norm, grouped-query heads and a KV cache, on PyTorch's fused attention kernel.</p><span class="m lines">model.py</span><span class="plus">+</span></summary><pre data-src="model.py|def forward(self, x, cos, sin, cache=None):|return self.o("><code>def forward(self, x, cos, sin, cache=None):
+    B, T, _ = x.shape
+    q = self.q_norm(self.q(x).view(B, T, self.nh, self.hd)).transpose(1, 2)
+    k, v = self.kv(x).view(B, T, 2, self.nkv, self.hd).unbind(2)
+    k, v = self.k_norm(k).transpose(1, 2), v.transpose(1, 2)
+    q, k = rope(q, cos, sin), rope(k, cos, sin)
+    if cache is not None:
+        if cache:
+            k, v = torch.cat([cache["k"], k], 2), torch.cat([cache["v"], v], 2)
+        cache["k"], cache["v"] = k, v
+    assert T == 1 or k.size(2) == T, "multi-token input only supported on an empty cache"
+    y = F.scaled_dot_product_attention(
+        q, k, v, is_causal=T &gt; 1, enable_gqa=self.nkv != self.nh,
+        dropout_p=self.dropout if self.training else 0.0)
+    return self.o(y.transpose(1, 2).reshape(B, T, -1))</code></pre></details>
+    <details><summary><span class="m">03</span><h3>Muon optimizer</h3><p>Newton–Schulz iteration turns each momentum matrix into its nearest orthogonal matrix before the step.</p><span class="m lines">muon.py</span><span class="plus">+</span></summary><pre data-src="muon.py|def orthogonalize|p.add_(u,"><code>def orthogonalize(G, steps=5):
+    a, b, c = 3.4445, -4.7750, 2.0315  # quintic coefficients tuned for fast convergence near 0
+    X = G / (G.norm() + 1e-7)  # spectral norm &lt;= Frobenius norm &lt;= 1, inside the convergence region
+    tall = X.size(0) &gt; X.size(1)
+    if tall:
+        X = X.T
+    for _ in range(steps):
+        A = X @ X.T
+        X = a * X + (b * A + c * A @ A) @ X
+    return X.T if tall else X
+
+
+class Muon(torch.optim.Optimizer):
+    def __init__(self, params, lr=0.02, momentum=0.95, weight_decay=0.0, ns_steps=5):
+        super().__init__(params, dict(lr=lr, momentum=momentum, weight_decay=weight_decay, ns_steps=ns_steps))
+
+    @torch.no_grad()
+    def step(self):
+        for g in self.param_groups:
+            for p in g["params"]:
+                if p.grad is None:
+                    continue
+                buf = self.state[p].setdefault("buf", torch.zeros_like(p))
+                buf.lerp_(p.grad, 1 - g["momentum"])
+                u = orthogonalize(p.grad.lerp(buf, g["momentum"]), g["ns_steps"])  # Nesterov momentum
+                p.mul_(1 - g["lr"] * g["weight_decay"])
+                p.add_(u, alpha=-g["lr"] * max(1, p.size(0) / p.size(1)) ** 0.5)</code></pre></details>
+    <details><summary><span class="m">04</span><h3>A schedule that knows the deadline</h3><p>The loop measures its own speed and resizes the run so the learning-rate decay ends exactly on time.</p><span class="m lines">train.py</span><span class="plus">+</span></summary><pre data-src="train.py|for step in range(max_steps + 1):|* lr_mult"><code>for step in range(max_steps + 1):
+    cooldown_start = max_steps * (1 - args.cooldown)
+    if args.time_budget and step and step % 25 == 0 and step &lt; cooldown_start:
+        max_steps = min(args.max_steps, int(args.time_budget * 60 / ((time.time() - t0) / step)))
+        cooldown_start = max_steps * (1 - args.cooldown)
+    if step == max_steps or step % args.eval_every == 0:
+        v = evaluate()
+        rec = dict(step=step, val_loss=round(v, 4), elapsed=round(time.time() - t0, 1),
+                   tokens=step * args.batch_size * cfg.block_size)
+        print(json.dumps(rec), flush=True)
+        log.write(json.dumps(rec) + "\n")
+        log.flush()
+        if v &lt; best:
+            best = v
+            torch.save(dict(config=asdict(cfg), model=model.state_dict(), step=step, val_loss=v),
+                       os.path.join(args.out, "ckpt.pt"))
+    if step == max_steps:
+        break
+    lr_mult = min((step + 1) / args.warmup, 1.0, (max_steps - step) / max(1, max_steps - cooldown_start))
+    for o in opts:
+        for g in o.param_groups:
+            g["lr"] = g["base_lr"] * lr_mult</code></pre></details>
+    <details><summary><span class="m">05</span><h3>The same attention, in JavaScript</h3><p>The browser engine re-implements the forward pass with plain typed arrays, no libraries.</p><span class="m lines">docs/gpt.js</span><span class="plus">+</span></summary><pre data-src="docs/gpt.js|// grouped-query attention|const o = matvec("><code>for (let i = 0; i &lt; H; i++) { // grouped-query attention: query head i reads KV head i / (H/KV)
+  const g = Math.floor(i / (H / KV)), qo = i * hd;
+  let mx = -Infinity;
+  for (let t = 0; t &lt;= pos; t++) {
+    let d = 0;
+    for (let j = 0; j &lt; hd; j++) d += q[qo + j] * K[t * kvd + g * hd + j];
+    att[t] = d / Math.sqrt(hd);
+    if (att[t] &gt; mx) mx = att[t];
+  }
+  let sum = 0;
+  for (let t = 0; t &lt;= pos; t++) sum += att[t] = Math.exp(att[t] - mx);
+  y.fill(0, qo, qo + hd);
+  for (let t = 0; t &lt;= pos; t++) {
+    const a = att[t] / sum;
+    row[t] += a / H;
+    for (let j = 0; j &lt; hd; j++) y[qo + j] += a * Vc[t * kvd + g * hd + j];
+  }
+}
+const o = matvec(w[p + "attn.o.weight"], y, C);</code></pre></details>
+    <details><summary><span class="m">06</span><h3>Tests that pin it down</h3><p>Causality, KV-cache equivalence, sampling, Newton–Schulz, overfitting, and JavaScript-vs-PyTorch logits to 1e-3.</p><span class="m lines">tests/test_gpt.py</span><span class="plus">+</span></summary><pre data-src="tests/test_gpt.py|def test_kv_cache_matches_full_forward|atol=1e-4)"><code>def test_kv_cache_matches_full_forward():
+    torch.manual_seed(0)
+    m = GPT(TINY).eval()
+    x = torch.randint(0, 300, (2, 20))
+    full = m(x)[0]
+    cache = [{} for _ in m.blocks]
+    steps = [m(x[:, :8], cache=cache)[0]] + [m(x[:, t:t + 1], cache=cache, pos=t)[0] for t in range(8, 20)]
+    assert torch.allclose(full, torch.cat(steps, 1), atol=1e-4)</code></pre></details>
+  </div>
+</section>
+
+<footer class="m">
+  <div><b>GPT from scratch</b> · 2026</div>
+  <div>PyTorch for training · plain JavaScript for inference · tested against PyTorch to 1e-3</div>
+  <div class="r"><a class="amb" href="#word">Back to top <span class="arrow">↑</span></a></div>
+</footer>
+
+<script type="module">
+import { loadModel, newSession, forward, sample } from "./gpt.js";
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PRESETS = [["Dragon", "Once upon a time, there was a little dragon who was afraid of the dark."], ["Cake", "Lily wanted to bake a cake for her mom."],
+  ["Key", "Tom found a shiny key in the garden."], ["Robot", "The little robot could not find its friend."], ["Rain", "It was raining, and Max could not go outside to play."]];
+const SPEC = [["Parameters", "6.95M"], ["Layers", "8"], ["Width", "256"], ["Attention", "8 query heads · 4 KV heads"], ["Positions", "Rotary (RoPE)"],
+  ["Normalization", "RMSNorm + QK-norm"], ["Feed-forward", "SwiGLU · 704 hidden"], ["Vocabulary", "4,096 byte-level BPE"], ["Context", "256 tokens"],
+  ["Optimizer", "Muon + AdamW"], ["Training", "bf16 · torch.compile · 4 CPU cores"], ["Browser", "fp16 weights · 14 MB"]];
+
+// Film grain, generated once.
+{
+  const c = document.createElement("canvas"), n = 140;
+  c.width = c.height = n;
+  const g = c.getContext("2d"), d = g.createImageData(n, n);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() * 255; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0);
+  document.body.style.setProperty("--grain", `url(${c.toDataURL()})`);
+}
+
+// Wordmark: letters rise in, then the line is sized to the exact page width.
+const word = $("word");
+word.innerHTML = `<span id="wordin" style="display:inline-block">${[...word.textContent].map((ch, i) => `<span style="--d:${i * 45 + 250}ms">${esc(ch)}</span>`).join("")}</span>`;
+function fit() {
+  const letters = [...$("wordin").children];
+  letters.forEach(l => { l.style.transition = "none"; l.style.fontWeight = ""; });
+  word.style.fontSize = "";
+  const fs = parseFloat(getComputedStyle(word).fontSize), avail = word.clientWidth - 2 * parseFloat(getComputedStyle(word).paddingLeft);
+  word.style.fontSize = `${(fs * avail) / $("wordin").offsetWidth}px`;
+  letters.forEach(l => l.style.transition = "");
+}
+document.fonts.ready.then(fit);
+addEventListener("resize", fit);
+
+$("presets").innerHTML = PRESETS.map(([k], i) => `<button data-i="${i}">↳ ${esc(k)}</button>`).join("");
+$("spec").innerHTML = SPEC.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+for (const id of ["temp", "topp", "topk", "len"]) {
+  const show = () => $(id + "v").textContent = id === "topk" && $(id).value === "0" ? "off" : $(id).value;
+  $(id).addEventListener("input", show);
+  show();
+}
+$("showtok").addEventListener("change", e => $("out").classList.toggle("tok", e.target.checked));
+
+// The 3D stack: one plate per residual-stream snapshot (embedding + each layer).
+let plates = [], ctxs = [];
+function buildStack(n) {
+  $("stack").innerHTML = Array.from({ length: n }, (_, i) => `<div class="plate" style="--i:${i}"><canvas width="256" height="256"></canvas><span>${i ? `Layer ${i}` : "Embedding"}</span></div>`).join("");
+  plates = [...$("stack").children];
+  ctxs = plates.map(p => { const g = p.firstChild.getContext("2d"); g.scale(2, 2); return g; });
+}
+function paint(hid) {
+  hid.forEach((v, i) => {
+    const c = ctxs[i];
+    if (!c) return;
+    let ss = 0;
+    for (let j = 0; j < v.length; j++) ss += v[j] * v[j];
+    const rms = Math.sqrt(ss / v.length) || 1;
+    c.clearRect(0, 0, 128, 128);
+    for (let j = 0; j < 256 && j < v.length; j++) { // one LED per dimension: size and brightness = |value| / RMS
+      const z = v[j] / rms, a = Math.min(1, Math.abs(z) / 2.2);
+      c.fillStyle = z >= 0 ? `rgba(237,236,230,${0.22 + 0.78 * a})` : `rgba(255,176,0,${0.3 + 0.7 * a})`;
+      c.beginPath();
+      c.arc((j % 16) * 8 + 4, Math.floor(j / 16) * 8 + 4, 0.7 + 2.7 * a, 0, 6.2832);
+      c.fill();
+    }
+  });
+}
+function sweep() {
+  if (reduce) return;
+  plates.forEach((p, i) => p.animate([{ borderColor: "#ffb000" }, { borderColor: "rgba(237,236,230,.24)" }], { duration: 340, delay: i * 24, easing: "ease-out" }));
+}
+buildStack(9);
+// Pointer: tilt the stack toward the cursor; the wordmark thins out under it.
+if (matchMedia("(hover: hover)").matches && !reduce) {
+  const stage = $("stage"), stack = $("stack");
+  stage.addEventListener("pointermove", e => {
+    const r = stage.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width - 0.5, dy = (e.clientY - r.top) / r.height - 0.5;
+    stack.style.animation = "none";
+    stack.style.transform = `rotateX(${60 - dy * 24}deg) rotateZ(${-40 + dx * 60}deg) translateZ(calc(var(--gap) * -4))`;
+  });
+  stage.addEventListener("pointerleave", () => { stack.style.transform = ""; stack.style.animation = ""; });
+  let raf = 0;
+  addEventListener("pointermove", e => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const letters = [...$("wordin").children], wr = word.getBoundingClientRect();
+      const near = e.clientY > wr.top - 160 && e.clientY < wr.bottom + 160;
+      const rects = letters.map(l => l.getBoundingClientRect());
+      letters.forEach((l, i) => {
+        const b = rects[i], d = Math.hypot(e.clientX - (b.left + b.width / 2), 0.6 * (e.clientY - (b.top + b.height / 2)));
+        l.style.fontWeight = near ? Math.round(300 + 200 * (1 - Math.exp(-((d / 230) ** 2)))) : "";
+      });
+    });
+  });
+}
+
+let M, sess, running = false, attLayer = -1;
+function drawLayers(n) {
+  $("layers").innerHTML = ["All", ...Array.from({ length: n }, (_, i) => i + 1)].map((t, i) => `<button aria-pressed="${i - 1 === attLayer}" data-l="${i - 1}">${t}</button>`).join("");
+}
+$("layers").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { attLayer = +b.dataset.l; drawLayers(M ? M.cfg.n_layer : 8); } });
+drawLayers(8);
+
+async function boot() {
+  const res = await fetch("model.bin");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const total = +res.headers.get("content-length") || 0, reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    $("stat").textContent = `Fetching weights · ${(got / 1e6).toFixed(1)}${total ? ` / ${(total / 1e6).toFixed(1)}` : ""} MB`;
+    if (total) $("meter").style.width = `${(100 * got) / total}%`;
+  }
+  const buf = new Uint8Array(got);
+  let o = 0;
+  for (const c of chunks) { buf.set(c, o); o += c.length; }
+  M = loadModel(buf.buffer);
+  buildStack(M.cfg.n_layer + 1);
+  drawLayers(M.cfg.n_layer);
+  $("go").disabled = false;
+  run();
+}
+
+async function run() {
+  if (!M || running) return;
+  running = true;
+  $("go").disabled = true;
+  $("stop").disabled = false;
+  const tk = M.tokenizer, T = M.cfg.block_size, dec = new TextDecoder();
+  const opts = { temperature: +$("temp").value, topP: +$("topp").value, topK: +$("topk").value };
+  const show = t => { const d = tk.decode([t]); return d.includes("\ufffd") ? [...tk.bytes(t)].map(b => `<${b.toString(16)}>`).join("") : JSON.stringify(d).slice(1, -1); };
+  const ids = tk.encode($("prompt").value).slice(-(T - 1));
+  const out = $("out"), cur = document.createElement("i");
+  cur.className = "cur";
+  out.innerHTML = "";
+  out.append(cur);
+  const add = (id, cls, title) => {
+    const s = document.createElement("span");
+    s.textContent = dec.decode(tk.bytes(id), { stream: true });
+    if (cls) s.className = cls;
+    s.title = title;
+    out.insertBefore(s, cur);
+  };
+  ids.forEach(id => add(id, "p", `prompt token ${id}`));
+  const s = sess = newSession(M);
+  let logits;
+  for (const id of ids) logits = forward(M, s, id);
+  paint(s.hid);
+  const t0 = performance.now(), max = +$("len").value;
+  let n = 0;
+  $("dot").classList.add("on");
+  while (running && n < max) {
+    const { id, top } = sample(logits, opts);
+    $("bars").innerHTML = top.slice(0, 6).map(([t, p]) => `<div class="bar"><b>${esc(show(t))}</b><i style="width:${(p * 100).toFixed(1)}%"></i><span>${(p * 100).toFixed(1)}%</span></div>`).join("");
+    $("nowtok").textContent = id === tk.eot ? "The end." : show(id).replaceAll("\\n", "↵");
+    if (id === tk.eot) break;
+    add(id, "", `token ${id} · p=${(top.find(([t]) => t === id)?.[1] ?? 0).toFixed(3)}`);
+    n++;
+    $("stat").innerHTML = `<b>${n}</b> tokens · <b>${(n / ((performance.now() - t0) / 1000)).toFixed(0)}</b> tok/s · context <b>${s.pos + 1}</b>/${T}`;
+    $("meter").style.width = `${(100 * (s.pos + 1)) / T}%`;
+    $("live").textContent = `Writing now · ${n} tokens computed in your browser`;
+    if (s.pos >= T) break;
+    logits = forward(M, s, id);
+    paint(s.hid);
+    sweep();
+    await new Promise(r => setTimeout(r, 0));
+  }
+  cur.remove();
+  $("dot").classList.remove("on");
+  $("live").textContent = `Wrote ${n} tokens in ${((performance.now() - t0) / 1000).toFixed(1)} s on your device · try your own opening`;
+  running = false;
+  $("go").disabled = false;
+  $("stop").disabled = true;
+}
+
+function lightUp(e) { // colour earlier tokens by how much attention this one paid them
+  const spans = [...$("out").querySelectorAll("span")], i = spans.indexOf(e.target);
+  spans.forEach(x => x.style.backgroundColor = "");
+  if (!sess || i < 0) return;
+  const rows = (attLayer < 0 ? sess.att : [sess.att[attLayer]]).map(r => r[i]).filter(Boolean);
+  if (!rows.length) return;
+  const w = Array.from(rows[0], (_, t) => rows.reduce((a, r) => a + r[t], 0) / rows.length), mx = Math.max(...w);
+  w.forEach((v, t) => spans[t].style.backgroundColor = `rgba(255,176,0,${((0.85 * v) / mx).toFixed(3)})`);
+  e.target.style.backgroundColor = "rgba(237,236,230,.28)";
+  e.target.addEventListener("mouseleave", () => spans.forEach(x => x.style.backgroundColor = ""), { once: true });
+}
+$("out").addEventListener("mouseover", lightUp);
+$("out").addEventListener("click", lightUp);
+$("f").addEventListener("submit", e => { e.preventDefault(); run(); });
+$("stop").addEventListener("click", () => running = false);
+$("presets").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  $("prompt").value = PRESETS[b.dataset.i][1];
+  running = false;
+  setTimeout(run, 30);
+});
+
+// Charts, drawn at the SVG's real width.
+function chart(svg, series, { xmax, ymin, ymax, yticks, xticks, xfmt, band }) {
+  const W = svg.clientWidth, H = svg.clientHeight, L = 40, R = W < 640 ? 96 : 128, Tp = 12, B = 30;
+  const X = x => L + (x / xmax) * (W - L - R), Y = y => Tp + (1 - (Math.min(Math.max(y, ymin), ymax) - ymin) / (ymax - ymin)) * (H - Tp - B);
+  let g = `<defs><linearGradient id="${svg.id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#edece6" stop-opacity=".16"/><stop offset="1" stop-color="#edece6" stop-opacity="0"/></linearGradient></defs>`;
+  if (band) g += `<rect x="${X(band[0])}" y="${Tp}" width="${X(band[1]) - X(band[0])}" height="${H - Tp - B}" fill="rgba(255,176,0,.07)"/><text x="${X(band[0]) + 10}" y="${Tp + 18}" style="fill:#ffb000">${band[2]}</text>`;
+  for (const v of yticks) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(237,236,230,.1)"/><text x="0" y="${Y(v) + 4}">${v.toFixed(1)}</text>`;
+  const every = Math.ceil((16 + 7.5 * Math.max(...xticks.map(v => xfmt(v).length))) / (X(xticks[1]) - X(xticks[0]))); // label width / tick gap
+  for (const v of xticks.filter((_, i) => i % every === 0)) g += `<text x="${X(v)}" y="${H - 6}" text-anchor="${v ? "middle" : "start"}">${xfmt(v)}</text>`;
+  const ends = [];
+  for (const s of series) {
+    const pts = s.pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`);
+    if (s.fill) g += `<polygon fill="url(#${svg.id}g)" points="${X(s.pts[0][0])},${H - B} ${pts.join(" ")} ${X(s.pts.at(-1)[0])},${H - B}"/>`;
+    g += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.w || 1.6}" stroke-linejoin="round" points="${pts.join(" ")}"/>`;
+    const [ex, ey] = s.pts.at(-1);
+    g += `<circle cx="${X(ex)}" cy="${Y(ey)}" r="4" fill="${s.color}"/>`;
+    ends.push([Y(ey), s]);
+  }
+  ends.sort((a, b) => a[0] - b[0]);
+  let last = -Infinity;
+  for (const [y, s] of ends) { // labels in the right margin, nudged apart
+    const ly = Math.max(y + 4, last + 18);
+    last = ly;
+    g += `<text class="lab" x="${W - R + 10}" y="${ly}" style="fill:${s.color}">${esc(s.name)}</text>`;
+  }
+  svg.innerHTML = g;
+}
+
+fetch("runs.json").then(r => r.json()).then(R => {
+  const m = R.main, best = m.best_val ?? Math.min(...m.val.map(v => v[2])), xmax = m.val.at(-1)[1] / 1e6;
+  $("bigloss").textContent = best.toFixed(3);
+  $("figs").innerHTML = [[`${(m.params / 1e6).toFixed(2)}M`, "parameters"], [`${(m.tokens / 1e6).toFixed(1)}M`, "training tokens"],
+    [`${Math.round(m.minutes)} min`, "on 4 CPU cores"], [Math.exp(best).toFixed(2), "validation perplexity"]]
+    .map(([b, s]) => `<div><b class="ink">${esc(b)}</b>${esc(s)}</div>`).join("");
+  const drawLoss = () => chart($("loss"), [{ name: `Val ${best.toFixed(3)}`, color: "#edece6", fill: true, pts: m.val.map(v => [v[1] / 1e6, v[2]]) }],
+    { xmax, ymin: 1.3, ymax: 4.2, yticks: [1.5, 2, 2.5, 3, 3.5, 4], xticks: [0, 10, 20, 30, 40, 50, 60, 70].filter(v => v <= xmax), xfmt: v => `${v}M tok`, band: [xmax * 0.7, xmax, "LR cooldown"] });
+  let drawAbl = () => {};
+  if (R.ablation) {
+    const a = R.ablation;
+    $("absub").textContent = `${a.title}, and it learns much faster early on. Same model, data, seed and 300 steps on TinyShakespeare; AdamW gets two learning rates so it isn't a strawman.`;
+    const runs = a.runs.map(r => ({ ...r, val: r.val.filter(v => v[0] > 0) })); // step 0 is identical for all runs
+    const top = Math.ceil(Math.max(...runs.flatMap(r => r.val.map(v => v[1]))) * 2) / 2;
+    const muon = r => /muon/i.test(r.name), base = runs.filter(r => !muon(r)).sort((x, y) => x.val.at(-1)[1] - y.val.at(-1)[1])[0];
+    drawAbl = () => chart($("abl"), runs.map(r => ({ name: r.name, color: muon(r) ? "#ffb000" : r === base ? "#edece6" : "#6f6e68", w: muon(r) ? 2.2 : 1.4, pts: r.val })),
+      { xmax: runs[0].val.at(-1)[0], ymin: 3, ymax: top + 0.1, yticks: Array.from({ length: (top - 3) * 2 + 1 }, (_, k) => 3 + k / 2), xticks: [0, 50, 100, 150, 200, 250, 300], xfmt: v => `${v} steps` });
+  }
+  const ro = new ResizeObserver(() => { drawLoss(); drawAbl(); });
+  ro.observe($("loss"));
+}).catch(() => { $("training").hidden = true; $("optimizer").hidden = true; });
+
+boot().catch(e => { $("stat").textContent = `Could not load the model: ${e.message}`; });
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
