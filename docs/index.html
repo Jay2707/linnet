@@ -207,7 +207,7 @@ footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margi
 <section id="code">
   <div class="label"><div class="m">(06) The code</div><p>About 600 lines of Python and 190 of JavaScript. Open a row to read the part that matters.</p></div>
   <div style="margin-top:clamp(28px,3vw,44px)">
-    <details><summary><span class="m">01</span><h3>Byte-level BPE</h3><p>Learns 4,095 merges from 20 MB of text in about 4 seconds, updating pair counts only where a merge lands.</p><span class="m lines">tokenizer.py</span><span class="plus">+</span></summary><pre data-src="tokenizer.py|def train(|return cls(merges)"><code>def train(cls, text, vocab_size, verbose=False):
+    <details><summary><span class="m">01</span><h3>Byte-level BPE</h3><p>Learns 3,839 merges from 20 MB of text in about 4 seconds, updating pair counts only where a merge lands.</p><span class="m lines">tokenizer.py</span><span class="plus">+</span></summary><pre data-src="tokenizer.py|def train(|return cls(merges)"><code>def train(cls, text, vocab_size, verbose=False):
     words = Counter(w for part in text.split(EOT) for w in PAT.findall(part))
     seqs = [list(w.encode()) for w in words]
     counts = list(words.values())
