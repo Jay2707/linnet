@@ -176,8 +176,8 @@ export function lens(m, x) {
 
 // How expected token `id` was under `logits`: rank among all tokens (0 = top guess), probability,
 // entropy of the distribution in bits, and the 8 likeliest tokens. GLTR-style colouring uses the rank.
-export function score(logits, id) {
-  const n = logits.length;
+export function score(logits, id) { // rank (0 = top), p, ent (bits), top 8 [[id,p]]
+  const n = logits.length, top = []; // top: indices of the 8 largest logits, kept sorted (no full sort of the vocabulary)
   let mx = -Infinity, z = 0, rank = 0, ent = 0;
   for (let t = 0; t < n; t++) if (logits[t] > mx) mx = logits[t];
   for (let t = 0; t < n; t++) z += Math.exp(logits[t] - mx);
@@ -185,13 +185,15 @@ export function score(logits, id) {
     const p = Math.exp(logits[t] - mx) / z;
     if (p > 0) ent -= p * Math.log2(p);
     if (logits[t] > logits[id]) rank++;
+    if (top.length < 8 || logits[t] > logits[top[7]]) {
+      let k = Math.min(top.length, 7);
+      top[k] = t;
+      while (k > 0 && logits[top[k - 1]] < logits[t]) { top[k] = top[k - 1]; top[--k] = t; }
+    }
   }
-  const top = Array.from(logits.keys()).sort((a, b) => logits[b] - logits[a]).slice(0, 8).map(t => [t, Math.exp(logits[t] - mx) / z]);
-  return { rank, p: Math.exp(logits[id] - mx) / z, ent, top };
+  return { rank, p: Math.exp(logits[id] - mx) / z, ent, top: top.map(t => [t, Math.exp(logits[t] - mx) / z]) };
 }
 
-// A session that remembers every position, so a story can be rewound to any prefix and branched:
-// keys/values cached before the branch point stay valid, so only the new suffix is recomputed.
 export class Trace {
   constructor(m) { this.m = m; this.s = newSession(m); this.ids = []; this.out = []; this.hid = []; this.sc = []; }
   truncate(n) {
@@ -217,10 +219,16 @@ export class Trace {
 
 // Temperature + top-k + nucleus sampling. Returns the token id and the top of the final distribution.
 export function sample(logits, { temperature = 0.8, topK = 0, topP = 0.95, rand = Math.random } = {}) {
-  const n = logits.length, idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => logits[b] - logits[a]);
+  let mx = -Infinity;
+  for (let i = 0; i < logits.length; i++) if (logits[i] > mx) mx = logits[i];
+  // Only tokens within e^-30 of the best can matter (their total weight is < 1e-9), so sort just those, not the whole vocabulary.
+  const idx = [], floor = mx - 30 * Math.max(temperature, 1e-6);
+  for (let i = 0; i < logits.length; i++) if (logits[i] >= floor) idx.push(i);
+  idx.sort((a, b) => logits[b] - logits[a]);
+  const n = idx.length;
   if (temperature === 0) return { id: idx[0], top: [[idx[0], 1]] };
   let keep = topK > 0 ? Math.min(topK, n) : n;
-  const mx = logits[idx[0]], p = new Float64Array(keep);
+  const p = new Float64Array(keep);
   let sum = 0;
   for (let i = 0; i < keep; i++) sum += p[i] = Math.exp((logits[idx[i]] - mx) / temperature);
   let cum = 0;
