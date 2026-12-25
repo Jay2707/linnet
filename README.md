@@ -1,10 +1,10 @@
-# GPT from scratch
+# Linnet: a GPT built from scratch
 
-A small GPT-style language model where every layer of the stack is hand-written: a byte-level BPE tokenizer, a modern transformer (RoPE, grouped-query attention, QK-norm, SwiGLU, RMSNorm, KV cache), the Muon optimizer, a time-budgeted training loop, and a dependency-free JavaScript inference engine that runs the trained model in the browser.
+Linnet (named after a small songbird) is a small GPT-style language model where every layer of the stack is hand-written: a byte-level BPE tokenizer, a modern transformer (RoPE, grouped-query attention, QK-norm, SwiGLU, RMSNorm, KV cache), the Muon optimizer, a time-budgeted training loop, and a dependency-free JavaScript inference engine that runs the trained model in the browser.
 
 The main model (6.95M parameters) was trained on [TinyStories](https://arxiv.org/abs/2305.07759) on **4 CPU cores, no GPU**, in 159 minutes. Three smaller models (0.41M to 3.22M) were trained with the same recipe, so the page can show what scale buys.
 
-![the project page, drawn as an engineering blueprint: the gpt.scratch wordmark with its own tokenization measured underneath, and a title block with the model's specs](assets/hero.jpg)
+![the project page, set like a technical drawing in graphite on warm paper: the linnet wordmark with its own tokenization measured underneath, an introduction and a title block with the model's specs](assets/hero.jpg)
 
 **Live demo:** the [`docs/`](docs) folder is a static site (page, engine, fp16 weights for four sizes). Turn on GitHub Pages (Settings → Pages → branch `main`, folder `/docs`) and it runs in any browser, no server needed. The model writes in your browser, and every token can be opened up:
 
@@ -20,7 +20,7 @@ The main model (6.95M parameters) was trained on [TinyStories](https://arxiv.org
 
 ![the game: a held-out story stops at a blank; four answer cards show the word you picked, the word the model picked and the model's probability for each](assets/game.jpg)
 
-Two earlier designs are kept: an interactive article ([`docs/article.html`](docs/article.html), branch `article-design`) and the first dark editorial page ([`docs/editorial.html`](docs/editorial.html), branch `editorial-design`).
+Three earlier designs are kept: this page as a navy engineering blueprint ([`docs/blueprint.html`](docs/blueprint.html), branch `blueprint-design`), an interactive article ([`docs/article.html`](docs/article.html), branch `article-design`) and the first dark editorial page ([`docs/editorial.html`](docs/editorial.html), branch `editorial-design`).
 
 ## Results
 
