@@ -110,3 +110,7 @@ def test_browser_engine_matches_pytorch(tmp_path):
     assert out["ids"] == tok.encode(text)
     ref = m(torch.tensor([out["ids"]]))[0][0, -1]
     assert torch.allclose(torch.tensor(out["logits"]), ref, atol=1e-3), (torch.tensor(out["logits"]) - ref).abs().max()
+    probs = torch.softmax(ref, -1)  # score() must agree with PyTorch's softmax, and rewinding a Trace must be exact
+    assert out["score"]["rank"] == 0 and abs(out["score"]["p"] - probs[out["best"]].item()) < 1e-3
+    assert abs(out["score"]["ent"] - -(probs * probs.log2()).sum().item()) < 1e-3
+    assert out["trace_diff"] == 0

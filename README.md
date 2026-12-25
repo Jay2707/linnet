@@ -4,11 +4,18 @@ A small GPT-style language model where every layer of the stack is hand-written:
 
 It was trained on [TinyStories](https://arxiv.org/abs/2305.07759) on **4 CPU cores, no GPU**, in 159 minutes.
 
-![project page: the gpt.scratch wordmark over a live status line](assets/hero.jpg)
+![the project page: an interactive article titled "Inside a GPT built from scratch"](assets/hero.jpg)
 
-![playground: the model writing a story while a 3D stack of LED plates shows each layer's live activations](assets/demo.jpg)
+![the demo: a story colored by how surprising each token was, next to an inspector showing alternatives and a layer-by-layer logit lens](assets/demo.jpg)
 
-**Live demo:** the [`docs/`](docs) folder is a static site (page, engine, fp16 weights). Turn on GitHub Pages (Settings → Pages → branch `main`, folder `/docs`) and it runs in any browser, no server needed.
+**Live demo:** the [`docs/`](docs) folder is a static site (page, engine, fp16 weights). Turn on GitHub Pages (Settings → Pages → branch `main`, folder `/docs`) and it runs in any browser, no server needed. The page is an interactive article. The model writes in your browser, and every token can be opened up:
+
+- **Surprise coloring** ([GLTR](https://aclanthology.org/P19-3019/)): each token is colored by its rank in the model's prediction (top 10, 100, 1,000 or beyond), with the text's perplexity.
+- **Alternatives and branching** ([Loom](https://arxiv.org/abs/2102.06391)): click a token to see the 8 likeliest alternatives; pick one to fork the story. Every branch is kept in a tree, and switching branches only recomputes the tokens after the split, reusing the KV cache.
+- **Logit lens** ([nostalgebraist](https://www.lesswrong.com/posts/AcKRB8wDpdaN6v6ru/interpreting-gpt-the-logit-lens)): for any token, what each layer would have predicted, and the chosen token's rank at every depth. A live profile shows how early the right answer appears.
+- **Attention** for the selected decision, per layer or averaged, plus a tokenizer playground and an architecture diagram with exact parameter counts.
+
+The earlier dark editorial version of the page is kept at [`docs/editorial.html`](docs/editorial.html) and on the `editorial-design` branch.
 
 ## Results
 
@@ -51,7 +58,7 @@ python train.py $common --optim adamw --adam_lr 1e-3 --out runs/ablation/adamw_1
 
 | Component | Where | Notes |
 |---|---|---|
-| Byte-level BPE tokenizer | [`tokenizer.py`](tokenizer.py) | GPT-2 pre-tokenization regex, incremental pair counts (trains 4k merges on 20 MB in ~4 s), `<\|endoftext\|>` special token, lossless round-trip on any UTF-8 |
+| Byte-level BPE tokenizer | [`tokenizer.py`](tokenizer.py) | GPT-2 pre-tokenization regex, incremental pair counts (learns 3,839 merges from 20 MB in ~4 s), `<\|endoftext\|>` special token, lossless round-trip on any UTF-8 |
 | Rotary position embeddings | [`model.py`](model.py) | "rotate-half" layout, precomputed cos/sin tables |
 | Grouped-query attention | `model.py` | 8 query heads share 4 KV heads, halving the KV cache; `scaled_dot_product_attention` (fused kernel) |
 | QK-norm | `model.py` | RMSNorm on queries and keys, as in Qwen 3 / OLMo 2 — keeps attention logits bounded at high LR |
@@ -61,9 +68,9 @@ python train.py $common --optim adamw --adam_lr 1e-3 --out runs/ablation/adamw_1
 | Muon optimizer | [`muon.py`](muon.py) | Newton–Schulz (quintic) orthogonalized Nesterov momentum for hidden matrices; AdamW for embeddings and gains |
 | Training loop | [`train.py`](train.py) | bf16 autocast, `torch.compile`, gradient clipping, warmup–stable–decay LR, fixed eval batches, best-checkpointing, JSONL logs |
 | Time-budgeted schedule | `train.py` | measures its own throughput and resizes the step count so the LR decay finishes exactly at the deadline |
-| Browser inference engine | [`docs/gpt.js`](docs/gpt.js) | ~190 lines, no libraries, no WebGPU: fp16 weights, tokenizer, RoPE, GQA, KV cache, sampling, attention capture |
-| Live visualization | [`docs/index.html`](docs/index.html) | 3D stack of the residual stream after every layer (256 values each, drawn as a 16×16 LED grid) updated per token; next-token probabilities; attention-on-hover per layer |
-| Tests | [`tests/test_gpt.py`](tests/test_gpt.py) | causality, KV-cache ≡ full forward, context-window limit, sampling filters, Newton–Schulz spectrum, overfit-one-batch, **JS engine vs PyTorch logits (≤1e-3)** |
+| Browser inference engine | [`docs/gpt.js`](docs/gpt.js) | ~240 lines, no libraries, no WebGPU: fp16 weights, tokenizer, RoPE, GQA, KV cache, sampling, attention capture, plus the logit lens, token scoring and a rewindable trace for branching |
+| Interactive article | [`docs/index.html`](docs/index.html) | GLTR-style surprise coloring, Loom-style branching tree, per-token logit lens and attention, live logit-lens profile, tokenizer playground |
+| Tests | [`tests/test_gpt.py`](tests/test_gpt.py) | causality, KV-cache ≡ full forward, context-window limit, sampling filters, Newton–Schulz spectrum, overfit-one-batch, **JS engine vs PyTorch logits (≤1e-3)**, token scores vs PyTorch softmax, exact branch rewind |
 
 ```mermaid
 flowchart LR
@@ -104,7 +111,8 @@ cd docs && python -m http.server 8000          # open http://localhost:8000
 - **Why the GPT-2 regex, not GPT-4's?** GPT-4's pattern uses possessive quantifiers, which JavaScript regex doesn't support. The browser engine has to split text exactly like Python, and the parity test checks that it does.
 - **Why Muon?** It orthogonalizes each weight matrix's update, so every direction in the update gets the same step size. In the ablation it beat the better-tuned AdamW run, though by a small margin at this scale. Embeddings and norm gains aren't matrices in that sense, so they stay on AdamW.
 - **Why a time budget instead of a step count?** On shared CPUs throughput varies. A warmup–stable–decay schedule only works if the decay ends when training ends, so the loop re-measures its speed and resizes `max_steps` until the decay phase begins.
-- **Why plain JS instead of ONNX/WebGPU?** At 7M parameters a hand-written fp32 matvec loop already gives about 40 tokens/s on one core (headless Chromium) tokens/s, and writing the forward pass a second time, in another language, is the best check that I understand it. The parity test holds the two implementations to 1e-3.
+- **Why build interpretability tools into the engine?** From-scratch GPT repos usually stop at sampling, and tools like GLTR, the logit lens and Loom usually wrap large pretrained models. Here the model is small enough to inspect every decision in a browser tab, using the same weights that wrote the text.
+- **Why plain JS instead of ONNX/WebGPU?** At 7M parameters a hand-written fp32 matvec loop already gives about 40 tokens/s on one core in headless Chromium, and writing the forward pass a second time, in another language, is the best check that I understand it. The parity test holds the two implementations to 1e-3.
 
 ## Limitations
 
@@ -114,4 +122,4 @@ cd docs && python -m http.server 8000          # open http://localhost:8000
 
 ## References
 
-Vaswani et al. 2017 (Transformer) · Radford et al. 2019 (GPT-2) · Su et al. 2021 (RoPE) · Shazeer 2020 (GLU variants) · Zhang & Sennrich 2019 (RMSNorm) · Ainslie et al. 2023 (GQA) · Eldan & Li 2023 (TinyStories) · Keller Jordan 2024 (Muon) · Karpathy's nanoGPT and the modded-nanoGPT speedrun community for the training recipes.
+Vaswani et al. 2017 (Transformer) · Radford et al. 2019 (GPT-2) · Su et al. 2021 (RoPE) · Shazeer 2020 (GLU variants) · Zhang & Sennrich 2019 (RMSNorm) · Ainslie et al. 2023 (GQA) · Eldan & Li 2023 (TinyStories) · Keller Jordan 2024 (Muon) · Karpathy's nanoGPT and the modded-nanoGPT speedrun community for the training recipes · Gehrmann et al. 2019 (GLTR) · nostalgebraist 2020 (logit lens) · Reynolds & McDonell 2021 (Loom) · Belrose et al. 2023 (tuned lens) · Cho et al. 2024 (Transformer Explainer). The page layout follows Distill and the Transformer Circuits thread.

@@ -113,7 +113,7 @@ export function newSession(m) {
 
 // One decoding step: feeds token at position s.pos, returns next-token logits.
 export function forward(m, s, token) {
-  const { n_layer: L, n_embd: C, n_head: H, n_kv_head: KV, vocab_size: V, rope_theta } = m.cfg;
+  const { n_layer: L, n_embd: C, n_head: H, n_kv_head: KV, rope_theta } = m.cfg;
   const hd = C / H, kvd = KV * hd, w = m.w, pos = s.pos;
   if (pos >= m.cfg.block_size) throw new Error("context window full");
   const x = w["tok.weight"].slice(token * C, (token + 1) * C);
@@ -165,7 +165,54 @@ export function forward(m, s, token) {
     s.hid[l + 1] = x.slice();
   }
   s.pos++;
-  return matvec(w["tok.weight"], rmsnorm(x, w["norm.weight"]), V);
+  return lens(m, x);
+}
+
+// Final norm + tied unembedding. Applied to an intermediate layer's residual stream it is the "logit lens"
+// (nostalgebraist, 2020): what the model would predict if it stopped at that layer.
+export function lens(m, x) {
+  return matvec(m.w["tok.weight"], rmsnorm(x, m.w["norm.weight"]), m.cfg.vocab_size);
+}
+
+// How expected token `id` was under `logits`: rank among all tokens (0 = top guess), probability,
+// entropy of the distribution in bits, and the 8 likeliest tokens. GLTR-style colouring uses the rank.
+export function score(logits, id) {
+  const n = logits.length;
+  let mx = -Infinity, z = 0, rank = 0, ent = 0;
+  for (let t = 0; t < n; t++) if (logits[t] > mx) mx = logits[t];
+  for (let t = 0; t < n; t++) z += Math.exp(logits[t] - mx);
+  for (let t = 0; t < n; t++) {
+    const p = Math.exp(logits[t] - mx) / z;
+    if (p > 0) ent -= p * Math.log2(p);
+    if (logits[t] > logits[id]) rank++;
+  }
+  const top = Array.from(logits.keys()).sort((a, b) => logits[b] - logits[a]).slice(0, 8).map(t => [t, Math.exp(logits[t] - mx) / z]);
+  return { rank, p: Math.exp(logits[id] - mx) / z, ent, top };
+}
+
+// A session that remembers every position, so a story can be rewound to any prefix and branched:
+// keys/values cached before the branch point stay valid, so only the new suffix is recomputed.
+export class Trace {
+  constructor(m) { this.m = m; this.s = newSession(m); this.ids = []; this.out = []; this.hid = []; this.sc = []; }
+  truncate(n) {
+    this.s.pos = n;
+    for (const a of [this.ids, this.out, this.hid, this.sc, ...this.s.att]) a.length = n;
+  }
+  push(id) { // feed one token; returns the next-token logits
+    const i = this.s.pos;
+    this.sc[i] = i ? score(this.out[i - 1], id) : null;
+    this.out[i] = forward(this.m, this.s, id);
+    this.ids[i] = id;
+    this.hid[i] = this.s.hid.slice();
+    return this.out[i];
+  }
+  feed(ids) { // make the trace hold exactly `ids`, reusing the longest shared prefix
+    let c = 0;
+    while (c < this.ids.length && c < ids.length && this.ids[c] === ids[c]) c++;
+    this.truncate(c);
+    for (let i = c; i < ids.length; i++) this.push(ids[i]);
+    return this.out[ids.length - 1];
+  }
 }
 
 // Temperature + top-k + nucleus sampling. Returns the token id and the top of the final distribution.
