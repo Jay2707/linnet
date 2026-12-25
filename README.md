@@ -6,7 +6,7 @@ The main model (6.95M parameters) was trained on [TinyStories](https://arxiv.org
 
 ![the project page, set like a technical drawing in graphite on warm paper: the linnet wordmark with its own tokenization measured underneath, an introduction and a title block with the model's specs](assets/hero.jpg)
 
-**Live demo:** the [`docs/`](docs) folder is a static site (page, engine, fp16 weights for four sizes). Turn on GitHub Pages (Settings → Pages → branch `main`, folder `/docs`) and it runs in any browser, no server needed. The model writes in your browser, and every token can be opened up:
+**Live demo: [jay2707.github.io/linnet](https://jay2707.github.io/linnet/)**. It is a static site ([`docs/`](docs): page, engine, fp16 weights for four sizes), so it runs in any browser with no server. The model writes in your browser, and every token can be opened up:
 
 ![the playground: a story written by the model, a 3D stack of layer plates showing the residual stream, and a decision panel for the word "said" with its probability, its rank at every layer and the alternatives](assets/demo.jpg)
 
@@ -146,6 +146,12 @@ python sample.py runs/stories --prompt "Once upon a time" --n 3
 for k in xs s m; do python export.py runs/$k docs/model-$k.bin; done
 python export.py runs/stories docs/model.bin && python report.py
 cd docs && python -m http.server 8000          # open http://localhost:8000
+```
+
+The live site is served from the `gh-pages` branch, a copy of `docs/`. After changing the page, update it with:
+
+```bash
+git fetch origin gh-pages && c=$(git commit-tree main:docs -p FETCH_HEAD -m "Update the site") && git push origin "$c":refs/heads/gh-pages
 ```
 
 ## Design notes
